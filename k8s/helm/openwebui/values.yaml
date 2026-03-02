@@ -1,0 +1,97 @@
+# --- file: k8s/helm/openwebui/values.yaml ---
+# [OpenWebUI] Helm values for Open WebUI.
+# Internal-only service (ClusterIP). No ingress by default.
+# Chart: https://helm.openwebui.com
+#
+# LLM Backend Options (choose one):
+#   Option A: In-cluster Ollama (CPU)
+#     Set OLLAMA_BASE_URL to http://ollama.ai.svc.cluster.local:11434
+#   Option B: Laptop GPU via VPN (Tailscale / WireGuard)
+#     Set OLLAMA_BASE_URL to http://laptop-llm.ai.svc.cluster.local:11434
+#     (ExternalName service defined in k8s/helm/openwebui/laptop-llm-service.yaml)
+#
+# Default below: Option A (in-cluster Ollama)
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/open-webui/open-webui
+  tag: "latest"
+  pullPolicy: Always
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# ── Persistent volume for chat history / model cache ──────────────────────────
+persistence:
+  enabled: true
+  storageClass: "managed-premium"
+  size: 10Gi
+  accessMode: ReadWriteOnce
+
+# ── Environment variables ─────────────────────────────────────────────────────
+extraEnvVars:
+  # --- LLM Backend ---
+  # Option A: in-cluster Ollama
+  - name: OLLAMA_BASE_URL
+    value: "http://ollama.ai.svc.cluster.local:11434"
+  # Option B: Laptop via VPN — uncomment below and comment out Option A above
+  # - name: OLLAMA_BASE_URL
+  #   value: "http://laptop-llm.ai.svc.cluster.local:11434"
+
+  # --- RAG API integration ---
+  - name: RAG_EMBEDDING_ENGINE
+    value: "ollama"
+  - name: RAG_OLLAMA_BASE_URL
+    value: "http://ollama.ai.svc.cluster.local:11434"
+
+  # --- Security ---
+  - name: WEBUI_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: openwebui-secrets
+        key: secret-key
+
+  # --- Disable Signup (single-user or pre-enrolled) ---
+  - name: ENABLE_SIGNUP
+    value: "false"
+
+# ── Resources ────────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "2Gi"
+
+# ── Pod Security ─────────────────────────────────────────────────────────────
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector:
+  workload-type: general
+
+# ── Probes ────────────────────────────────────────────────────────────────────
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 30
+  periodSeconds: 30
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  initialDelaySeconds: 20
+  periodSeconds: 10

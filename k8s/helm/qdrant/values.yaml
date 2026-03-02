@@ -1,0 +1,79 @@
+# --- file: k8s/helm/qdrant/values.yaml ---
+# [Qdrant] Helm values for Qdrant vector database.
+# ClusterIP only — no external exposure. mTLS handled at service mesh level.
+# Chart: https://github.com/qdrant/qdrant-helm
+
+replicaCount: 1
+
+image:
+  repository: qdrant/qdrant
+  tag: "v1.9.7"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 6333
+  grpcPort: 6334
+
+# ── Persistence ───────────────────────────────────────────────────────────────
+persistence:
+  enabled: true
+  storageClass: "managed-premium"   # Azure Premium SSD
+  size: 20Gi
+  accessMode: ReadWriteOnce
+
+# ── Resources ────────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: "500m"
+    memory: "1Gi"
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+
+# ── Qdrant config ────────────────────────────────────────────────────────────
+config:
+  # Enable collection snapshots
+  storage:
+    storage_path: /qdrant/storage
+    snapshots_path: /qdrant/snapshots
+
+# ── Pod Security ─────────────────────────────────────────────────────────────
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+# ── Probes ────────────────────────────────────────────────────────────────────
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 6333
+  initialDelaySeconds: 15
+  periodSeconds: 20
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: 6333
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+# ── Node affinity: prefer workload pool ──────────────────────────────────────
+nodeSelector:
+  workload-type: general
+
+tolerations: []
+
+# ── Metrics ──────────────────────────────────────────────────────────────────
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: false   # Enable if Prometheus Operator is installed

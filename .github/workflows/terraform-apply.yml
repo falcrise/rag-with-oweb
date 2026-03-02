@@ -1,0 +1,68 @@
+# --- file: .github/workflows/terraform-apply.yml ---
+# [TF Apply] Triggered on push to main. Downloads the plan from the plan job
+# (or re-plans) and applies it. Uses OIDC — no stored Azure credentials.
+
+name: Terraform Apply
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform-apply.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VERSION: "1.8.5"
+  WORKING_DIR: "infra/terraform"
+  ARM_USE_OIDC: "true"
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+
+jobs:
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest   # Use self-hosted runner inside VNet for private AKS provider calls
+
+    environment: production   # Requires manual approval in GitHub Environments settings
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform init \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RG }}" \
+            -reconfigure
+
+      - name: Terraform Apply
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform apply \
+            -var-file="environments/${{ vars.ENVIRONMENT }}.tfvars" \
+            -auto-approve \
+            -input=false
+
+      - name: Output Summary
+        working-directory: ${{ env.WORKING_DIR }}
+        run: terraform output -json | jq '.' >> $GITHUB_STEP_SUMMARY

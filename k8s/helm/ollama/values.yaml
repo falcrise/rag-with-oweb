@@ -1,0 +1,75 @@
+# --- file: k8s/helm/ollama/values.yaml ---
+# [Ollama] CPU deployment for small quantized models on AKS (no GPU).
+# Suitable for: phi3:mini, tinyllama, mistral:7b-q4, gemma:2b, etc.
+# Chart: oci://registry-1.docker.io/otwld/ollama-helm
+
+replicaCount: 1
+
+image:
+  repository: ollama/ollama
+  tag: "0.3.12"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 11434
+
+# ── Persistence: model cache ──────────────────────────────────────────────────
+persistentVolume:
+  enabled: true
+  storageClass: "managed-premium"
+  size: 50Gi     # Models can be large; adjust as needed
+  accessMode: ReadWriteOnce
+
+# ── CPU Resources (no GPU node selector needed) ───────────────────────────────
+resources:
+  requests:
+    cpu: "2"
+    memory: "8Gi"
+  limits:
+    cpu: "4"
+    memory: "16Gi"
+
+# ── Models to pull on startup ─────────────────────────────────────────────────
+# These are pulled automatically via initContainer when the pod starts.
+models:
+  pull:
+    - "phi3:mini"          # 2.7B params, great for CPU
+    # - "tinyllama"         # Very small, fast
+    # - "mistral:7b-q4_0"  # Larger, reasonable on CPU with quantization
+
+# ── Environment ──────────────────────────────────────────────────────────────
+extraEnv:
+  - name: OLLAMA_NUM_PARALLEL
+    value: "2"
+  - name: OLLAMA_MAX_LOADED_MODELS
+    value: "1"   # Keep to 1 on CPU to avoid OOM
+
+# ── Pod Security ─────────────────────────────────────────────────────────────
+securityContext:
+  runAsNonRoot: false    # Ollama may need root for some operations
+  runAsUser: 0
+
+podSecurityContext:
+  fsGroup: 1000
+
+# ── Scheduling: dedicated workload pool ───────────────────────────────────────
+nodeSelector:
+  workload-type: general
+
+tolerations: []
+
+# ── Probes ────────────────────────────────────────────────────────────────────
+livenessProbe:
+  httpGet:
+    path: /api/version
+    port: 11434
+  initialDelaySeconds: 60
+  periodSeconds: 30
+
+readinessProbe:
+  httpGet:
+    path: /api/version
+    port: 11434
+  initialDelaySeconds: 30
+  periodSeconds: 10

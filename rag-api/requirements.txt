@@ -1,0 +1,13 @@
+# --- file: rag-api/requirements.txt ---
+# [Dependencies] Pinned to minor versions for reproducibility.
+fastapi==0.111.*
+uvicorn[standard]==0.30.*
+python-multipart==0.0.9         # For file upload handling
+httpx==0.27.*                   # Async HTTP client for Ollama/vLLM
+qdrant-client==1.9.*            # Vector DB client
+pdfplumber==0.11.*              # PDF text extraction (CPU-only, no GPU needed)
+azure-storage-blob==12.20.*     # ADLS Gen2 / Blob storage
+azure-identity==1.17.*          # Workload Identity / DefaultAzureCredential
+tiktoken==0.7.*                 # Token counting for chunking
+pydantic-settings==2.3.*        # Config from environment variables
+structlog==24.2.*               # Structured JSON logging

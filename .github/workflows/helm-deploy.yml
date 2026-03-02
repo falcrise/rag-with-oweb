@@ -1,0 +1,108 @@
+# --- file: .github/workflows/helm-deploy.yml ---
+# [Helm Deploy] Deploys/upgrades all Helm releases to private AKS.
+# IMPORTANT: AKS is private — this workflow MUST run on a self-hosted runner
+# inside the VNet (or connected via VPN/Tailscale).
+# For public runners, route through a jumpbox (see README).
+
+name: Helm Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Which release to deploy (all | qdrant | openwebui | ollama | rag-api)"
+        required: false
+        default: "all"
+  workflow_run:
+    workflows: ["Terraform Apply"]
+    types:
+      - completed
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}   # Set after terraform apply
+  AKS_CLUSTER: ${{ vars.AKS_CLUSTER_NAME }}           # Set after terraform apply
+  QDRANT_NAMESPACE: platform
+  AI_NAMESPACE: ai
+  RAG_NAMESPACE: rag
+
+jobs:
+  helm-deploy:
+    name: Helm Deploy
+    # Replace 'ubuntu-latest' with 'self-hosted' labels when using a runner inside the VNet
+    runs-on: [self-hosted, azure-vnet]
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get AKS Credentials
+        run: |
+          az aks get-credentials \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$AKS_CLUSTER" \
+            --overwrite-existing
+          kubectl cluster-info
+
+      - name: Create Namespaces
+        run: |
+          for ns in platform ai rag; do
+            kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+          done
+
+      - name: Helm - Add Repos
+        run: |
+          helm repo add qdrant https://qdrant.github.io/qdrant-helm
+          helm repo add open-webui https://helm.openwebui.com
+          helm repo update
+
+      - name: Deploy Qdrant
+        if: ${{ inputs.release == 'all' || inputs.release == 'qdrant' }}
+        run: |
+          helm upgrade --install qdrant qdrant/qdrant \
+            --namespace "$QDRANT_NAMESPACE" \
+            --values k8s/helm/qdrant/values.yaml \
+            --wait --timeout 10m
+
+      - name: Deploy OpenWebUI
+        if: ${{ inputs.release == 'all' || inputs.release == 'openwebui' }}
+        run: |
+          helm upgrade --install openwebui open-webui/open-webui \
+            --namespace "$AI_NAMESPACE" \
+            --values k8s/helm/openwebui/values.yaml \
+            --wait --timeout 10m
+
+      - name: Deploy Ollama (CPU)
+        if: ${{ inputs.release == 'all' || inputs.release == 'ollama' }}
+        run: |
+          helm upgrade --install ollama oci://registry-1.docker.io/otwld/ollama-helm \
+            --namespace "$AI_NAMESPACE" \
+            --values k8s/helm/ollama/values.yaml \
+            --wait --timeout 15m
+
+      - name: Deploy rag-api
+        if: ${{ inputs.release == 'all' || inputs.release == 'rag-api' }}
+        run: |
+          helm upgrade --install rag-api k8s/helm/rag-api \
+            --namespace "$RAG_NAMESPACE" \
+            --wait --timeout 10m
+
+      - name: Verify Deployments
+        run: |
+          kubectl get pods -n platform
+          kubectl get pods -n ai
+          kubectl get pods -n rag

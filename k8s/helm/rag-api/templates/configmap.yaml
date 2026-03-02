@@ -1,0 +1,21 @@
+{{/* --- file: k8s/helm/rag-api/templates/configmap.yaml --- */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rag-api.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-api.labels" . | nindent 4 }}
+data:
+  QDRANT_HOST: {{ .Values.config.qdrantHost | quote }}
+  QDRANT_PORT: {{ .Values.config.qdrantPort | quote }}
+  QDRANT_COLLECTION_NAME: {{ .Values.config.qdrantCollectionName | quote }}
+  STORAGE_ACCOUNT_NAME: {{ .Values.config.storageAccountName | quote }}
+  STORAGE_CONTAINER_DOCUMENTS: {{ .Values.config.storageContainerDocuments | quote }}
+  STORAGE_CONTAINER_PROCESSED: {{ .Values.config.storageContainerProcessed | quote }}
+  LLM_BASE_URL: {{ .Values.config.llmBaseUrl | quote }}
+  LLM_MODEL: {{ .Values.config.llmModel | quote }}
+  EMBEDDING_MODEL: {{ .Values.config.embeddingModel | quote }}
+  CHUNK_SIZE: {{ .Values.config.chunkSize | quote }}
+  CHUNK_OVERLAP: {{ .Values.config.chunkOverlap | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}

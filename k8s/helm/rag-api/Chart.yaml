@@ -1,0 +1,17 @@
+# --- file: k8s/helm/rag-api/Chart.yaml ---
+apiVersion: v2
+name: rag-api
+description: |
+  Minimal FastAPI RAG (Retrieval-Augmented Generation) service.
+  Handles PDF ingestion → embedding → Qdrant upsert,
+  and provides a /query endpoint for retrieval + generation.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - rag
+  - llm
+  - fastapi
+  - qdrant
+maintainers:
+  - name: platform-team

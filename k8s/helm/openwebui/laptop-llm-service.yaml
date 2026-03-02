@@ -1,0 +1,35 @@
+# --- file: k8s/helm/openwebui/laptop-llm-service.yaml ---
+# [Laptop LLM] ExternalName Service for routing AKS traffic to your laptop's
+# Ollama/vLLM over VPN (Tailscale or WireGuard).
+#
+# Steps:
+#   1. Get your laptop's VPN/Tailscale IP: `tailscale ip -4` or `ip addr show tailscale0`
+#   2. Replace REPLACE_WITH_LAPTOP_VPN_IP below.
+#   3. kubectl apply -f this file -n ai
+#
+# The ExternalName points to a raw IP via a "Headless + Endpoints" pattern
+# because ExternalName doesn't support IP addresses directly in kube.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: laptop-llm
+  namespace: ai
+  labels:
+    app: laptop-llm
+    component: external-llm
+spec:
+  clusterIP: None    # Headless — we provide Endpoints manually
+
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: laptop-llm
+  namespace: ai
+subsets:
+  - addresses:
+      - ip: "REPLACE_WITH_LAPTOP_VPN_IP"   # e.g. 100.64.0.5 (Tailscale) or 10.8.0.2 (WireGuard)
+    ports:
+      - port: 11434             # Ollama default — change to 8000 for vLLM
+        protocol: TCP

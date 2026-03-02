@@ -1,0 +1,95 @@
+# --- file: k8s/helm/rag-api/values.yaml ---
+# [rag-api] Default Helm values. Override per environment as needed.
+
+replicaCount: 2
+
+image:
+  # Replace with your ACR login server after first push
+  repository: "REPLACE_WITH_ACR_LOGIN_SERVER/rag-api"
+  tag: "latest"
+  pullPolicy: Always
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# ── Application configuration ─────────────────────────────────────────────────
+config:
+  # Qdrant
+  qdrantHost: "qdrant.platform.svc.cluster.local"
+  qdrantPort: "6333"
+  qdrantCollectionName: "documents"
+
+  # Storage (ADLS Gen2)
+  storageAccountName: "REPLACE_WITH_STORAGE_ACCOUNT_NAME"
+  storageContainerDocuments: "documents"
+  storageContainerProcessed: "processed"
+
+  # LLM Backend (Option A: in-cluster Ollama / Option B: laptop via VPN)
+  llmBaseUrl: "http://ollama.ai.svc.cluster.local:11434"
+  llmModel: "phi3:mini"
+
+  # Embedding model (via Ollama)
+  embeddingModel: "nomic-embed-text"
+
+  # Chunk settings
+  chunkSize: "512"
+  chunkOverlap: "64"
+
+  # Logging
+  logLevel: "INFO"
+
+# ── Secrets (values are base64 in secret; use External Secrets or KV CSI) ─────
+secrets:
+  # Storage account key — prefer Workload Identity over key
+  storageAccountKey: ""   # Leave empty if using Workload Identity
+
+# ── Resources ────────────────────────────────────────────────────────────────
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "2Gi"
+
+# ── Autoscaling ───────────────────────────────────────────────────────────────
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# ── Pod Security ─────────────────────────────────────────────────────────────
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector:
+  workload-type: general
+
+tolerations: []
+
+# ── Health checks ─────────────────────────────────────────────────────────────
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: 8000
+  initialDelaySeconds: 15
+  periodSeconds: 20
+
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: 8000
+  initialDelaySeconds: 10
+  periodSeconds: 10

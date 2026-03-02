@@ -1,0 +1,17 @@
+{{/* --- file: k8s/helm/rag-api/templates/service.yaml --- */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rag-api.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-api.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "rag-api.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP

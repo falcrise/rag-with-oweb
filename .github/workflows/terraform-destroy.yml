@@ -1,0 +1,84 @@
+# --- file: .github/workflows/terraform-destroy.yml ---
+# [TF Destroy] Manual workflow with safety confirmation input.
+# Type the exact environment name to confirm before destroy runs.
+
+name: Terraform Destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_environment:
+        description: "Type the environment name to confirm destruction (e.g. 'dev')"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run only (plan destroy, do not execute)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  TF_VERSION: "1.8.5"
+  WORKING_DIR: "infra/terraform"
+  ARM_USE_OIDC: "true"
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+
+jobs:
+  destroy:
+    name: Terraform Destroy
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Safety Check
+        run: |
+          if [ "${{ inputs.confirm_environment }}" != "${{ vars.ENVIRONMENT }}" ]; then
+            echo "❌ Confirmation mismatch. You typed '${{ inputs.confirm_environment }}' but the environment is '${{ vars.ENVIRONMENT }}'."
+            exit 1
+          fi
+          echo "✅ Confirmation matched. Proceeding with destroy."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform init \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RG }}" \
+            -reconfigure
+
+      - name: Terraform Plan Destroy
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform plan \
+            -var-file="environments/${{ vars.ENVIRONMENT }}.tfvars" \
+            -destroy \
+            -out=destroy.tfplan
+
+      - name: Terraform Apply Destroy
+        if: ${{ inputs.dry_run == false }}
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform apply \
+            -auto-approve \
+            destroy.tfplan
